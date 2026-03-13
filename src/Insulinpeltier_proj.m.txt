@@ -1,0 +1,119 @@
+clc;
+clear;
+close all;
+
+%% Simulation Parameters
+time = 0:1:180;        % Time in minutes (3 hours)
+
+T_init = 3.5;          % Start near cold zone
+
+battery = 100;        % Battery percentage
+peltier_power = 1;    % Cooling capacity
+
+% Physical constants (tuned for wide range)
+k1 = 0.025;            % Heat leakage
+k2 = 0.28;             % Cooling strength
+
+%% Room Temperature (Ambient)
+T_room = 28 + 6*sin(0.02*time) + 1.5*randn(size(time));
+
+%% Initialization
+T = zeros(length(time),1);   % Chamber temperature
+B = zeros(length(time),1);   % Battery
+
+T(1) = T_init;
+B(1) = battery;
+
+%% Simulation Loop
+for i = 2:length(time)
+    
+    %% Battery Drain
+    B(i) = B(i-1) - 0.07;
+    
+    if B(i) < 0
+        B(i) = 0;
+    end
+    
+    
+    %% Adaptive Cooling Controller
+    
+    if T(i-1) > 7.5
+        % Emergency cooling
+        cooling = 0.8 * k2 * peltier_power * (B(i)/100);
+
+    elseif T(i-1) > 5
+        % Normal cooling
+        cooling = 0.5 * k2 * peltier_power * (B(i)/100);
+
+    else
+        % Overcooling allowed (weak control)
+        cooling = 0.15 * k2 * peltier_power * (B(i)/100);
+    end
+    
+    
+    %% Heat Transfer
+    heat = k1 * (T_room(i) - T(i-1));
+    
+    
+    %% Random Disturbance (Hot + Cold Shocks)
+    disturbance = 0.18 * randn;
+    
+    heat = heat + disturbance;
+    
+    
+    %% Temperature Update
+    T(i) = T(i-1) + heat - cooling;
+    
+    
+    %% Safety Clamp (Absolute Limits)
+    T(i) = max(min(T(i),8),2);
+
+end
+
+
+%% =================== PLOTS ===================
+
+%% 1. Chamber Temperature
+figure;
+plot(time, T, 'b', 'LineWidth', 2);
+xlabel('Time (Minutes)');
+ylabel('Temperature (°C)');
+title('Insulin Storage Temperature (2–8 °C Operating Range)');
+grid on;
+saveas(gcf,'chamber_temperature.png');
+
+
+%% 2. Ambient Temperature
+figure;
+plot(time, T_room, 'r', 'LineWidth', 2);
+xlabel('Time (Minutes)');
+ylabel('Temperature (°C)');
+title('Ambient Environment Temperature');
+grid on;
+saveas(gcf,'ambient_temperature.png');
+
+
+%% 3. Battery Level
+figure;
+plot(time, B, 'k', 'LineWidth', 2);
+xlabel('Time (Minutes)');
+ylabel('Battery (%)');
+title('Battery Discharge Characteristics');
+grid on;
+saveas(gcf,'battery_performance.png');
+
+
+%% ============== DATA EXPORT ==============
+
+data = [time' T_room' T B];
+headers = {'Time','AmbientTemp','ChamberTemp','Battery'};
+
+TBL = array2table(data,'VariableNames',headers);
+writetable(TBL,'insulin_data_fullrange.csv');
+
+disp('--------------------------------------');
+disp('Simulation Completed');
+disp('Temperature Range: 2°C to 8°C');
+disp('Dataset Generated for AI Model');
+disp('--------------------------------------');
+
